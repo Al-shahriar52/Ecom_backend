@@ -1,7 +1,5 @@
 package ecommerce.controller.impl;
 
-import ecommerce.entity.Brand;
-import ecommerce.entity.Category;
 import ecommerce.entity.Product;
 import ecommerce.entity.ProductStatus;
 import ecommerce.repository.BrandRepository;
@@ -9,7 +7,9 @@ import ecommerce.repository.CategoryRepository;
 import ecommerce.service.ProductService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,12 +18,15 @@ import java.util.Set;
 /**
  * Public sitemap for Google.
  *
- * SEO notes:
- *  - Only PUBLISHED products are listed (DRAFT products are hidden from the storefront).
- *  - <lastmod> is the real product update date. A sitemap where every URL says "today"
- *    teaches Google to ignore lastmod. <changefreq>/<priority> are ignored by Google, so omitted.
- *  - Category/brand URLs are built from the database with the SAME slug rule as the frontend
- *    (src/utils/slugify.js), so every URL listed here really renders a page.
+ * SEO rules this sitemap follows:
+ *  - It lists ONLY pages that really exist and are indexable. A sitemap full of empty or
+ *    "not found" URLs makes Google distrust the whole file and slows down crawling of the
+ *    pages that matter, so:
+ *      * products: published only (DRAFT hidden),
+ *      * categories and brands: only those that have at least one published product.
+ *  - <lastmod> is the real product update date. <changefreq>/<priority> are ignored by Google.
+ *  - Category/brand URLs use the SAME slug rule as the frontend (src/utils/slugify.js) and are
+ *    percent-encoded, so names like "L'Oreal" or "Avène" produce valid URLs.
  *  - Served as UTF-8.
  */
 @RestController
@@ -56,28 +59,14 @@ public class SitemapController {
         xml.append(node(BASE_URL + "/about", null));
         xml.append(node(BASE_URL + "/contact", null));
 
-        // 2. Categories (from the database, same slug rule as the frontend)
-        Set<String> categorySlugs = new LinkedHashSet<>();
-        for (Category category : categoryRepository.findAll()) {
-            String slug = slugify(category.getName());
-            if (!slug.isEmpty()) {
-                categorySlugs.add(slug);
-            }
-        }
-        for (String slug : categorySlugs) {
-            xml.append(node(BASE_URL + "/category/" + slug, null));
+        // 2. Categories that have products
+        for (String slug : slugs(categoryRepository.findCategoryNamesWithPublishedProducts())) {
+            xml.append(node(BASE_URL + "/category/" + encode(slug), null));
         }
 
-        // 3. Brands
-        Set<String> brandSlugs = new LinkedHashSet<>();
-        for (Brand brand : brandRepository.findAll()) {
-            String slug = slugify(brand.getName());
-            if (!slug.isEmpty()) {
-                brandSlugs.add(slug);
-            }
-        }
-        for (String slug : brandSlugs) {
-            xml.append(node(BASE_URL + "/brand/" + slug, null));
+        // 3. Brands that have products
+        for (String slug : slugs(brandRepository.findBrandNamesWithPublishedProducts())) {
+            xml.append(node(BASE_URL + "/brand/" + encode(slug), null));
         }
 
         // 4. Products (published only)
@@ -91,11 +80,23 @@ public class SitemapController {
             }
             LocalDateTime updated = product.getUpdatedAt() != null ? product.getUpdatedAt() : product.getCreatedAt();
             String lastMod = updated != null ? updated.toLocalDate().toString() : null;
-            xml.append(node(BASE_URL + "/product/" + product.getSlug(), lastMod));
+            xml.append(node(BASE_URL + "/product/" + encode(product.getSlug()), lastMod));
         }
 
         xml.append("</urlset>");
         return xml.toString();
+    }
+
+    /** Unique, non-empty slugs in a stable order. */
+    private static Set<String> slugs(List<String> names) {
+        Set<String> result = new LinkedHashSet<>();
+        for (String name : names) {
+            String slug = slugify(name);
+            if (!slug.isEmpty()) {
+                result.add(slug);
+            }
+        }
+        return result;
     }
 
     /** Same rule as frontend src/utils/slugify.js: lowercase, " & " -> "-", " " -> "-". */
@@ -104,6 +105,11 @@ public class SitemapController {
             return "";
         }
         return name.toLowerCase().replace(" & ", "-").replace(" ", "-").trim();
+    }
+
+    /** Percent-encodes one URL path segment (handles ', é, ™, +, : ...). */
+    private static String encode(String segment) {
+        return UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8);
     }
 
     private String node(String url, String lastMod) {
