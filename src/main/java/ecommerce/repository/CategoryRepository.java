@@ -20,4 +20,10 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
             @Param("minPrice") Double minPrice,
             @Param("maxPrice") Double maxPrice
     );
+
+    // Sitemap: only categories that really have at least one visible (non-draft) product.
+    // Listing empty categories gives Google "not found" pages (the storefront noindexes them).
+    @Query("SELECT DISTINCT c.name FROM Product p JOIN p.category c " +
+            "WHERE p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT")
+    List<String> findCategoryNamesWithPublishedProducts();
 }

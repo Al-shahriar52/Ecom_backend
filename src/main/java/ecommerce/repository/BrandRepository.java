@@ -20,4 +20,11 @@ public interface BrandRepository extends JpaRepository<Brand, Long> {
             "FROM Product p JOIN p.brand b " +
             "GROUP BY b.id, b.name HAVING COUNT(p.id) > 0 ORDER BY b.name")
     List<BrandFilterDTO> findAllWithProductCount();
+
+    // Sitemap: only brands that really have at least one visible (non-draft) product.
+    // The brand table holds ~1,000 brands but only a few have products; listing the empty ones
+    // flooded the sitemap with "not found" pages.
+    @Query("SELECT DISTINCT b.name FROM Product p JOIN p.brand b " +
+            "WHERE p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT")
+    List<String> findBrandNamesWithPublishedProducts();
 }
