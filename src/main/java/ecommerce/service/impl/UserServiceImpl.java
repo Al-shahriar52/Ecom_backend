@@ -5,6 +5,7 @@ import ecommerce.dto.auth.ChangePasswordRequest;
 import ecommerce.dto.admin.user.UserStatsDto;
 import ecommerce.dto.pageResponse.UserResponse;
 import ecommerce.entity.AccountState;
+import ecommerce.entity.Role;
 import ecommerce.entity.User;
 import ecommerce.exceptionHandling.BadRequestException;
 import ecommerce.exceptionHandling.ResourceNotFound;
@@ -47,6 +48,9 @@ public class UserServiceImpl implements UserService {
     public UserDto add(UserDto userDto) {
 
         User user = mapToEntity(userDto);
+        user.setId(null);                       // always create, never overwrite
+        user.getRoles().clear();                // roles are never taken from the request body
+        user.getRoles().add(Role.USER);
         user.setCreatedAt(LocalDateTime.now());
         User newUser = userRepository.save(user);
 

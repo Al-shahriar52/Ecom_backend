@@ -14,5 +14,5 @@ public interface OrderController {
     ResponseEntity<?> search(int pageNo, int pageSize, String sortBy, String query);
     ResponseEntity<?> delete(Long orderId);
     ResponseEntity<?> myOrders(HttpServletRequest servletRequest, int pageNo, int pageSize);
-    ResponseEntity<byte[]> downloadInvoice(@PathVariable Long orderId);
+    ResponseEntity<byte[]> downloadInvoice(HttpServletRequest servletRequest, @PathVariable Long orderId);
 }

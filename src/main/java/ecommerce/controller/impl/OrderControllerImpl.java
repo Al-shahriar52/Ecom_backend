@@ -1,5 +1,6 @@
 package ecommerce.controller.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import ecommerce.controller.OrderController;
 import ecommerce.dto.GenericResponseDto;
 import ecommerce.dto.OrderDto;
@@ -45,6 +46,7 @@ public class OrderControllerImpl implements OrderController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 4)")
     @PutMapping("/update/{orderId}")
     public ResponseEntity<?> update(@Valid @RequestBody OrderDto orderDto, @PathVariable Long orderId) {
 
@@ -53,6 +55,7 @@ public class OrderControllerImpl implements OrderController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 4)")
     @GetMapping("/search")
     public ResponseEntity<?> search(@RequestParam(defaultValue = "0") int pageNo,
                                     @RequestParam(defaultValue = "10") int pageSize,
@@ -64,6 +67,7 @@ public class OrderControllerImpl implements OrderController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 4)")
     @DeleteMapping("/delete/{orderId}")
     public ResponseEntity<?> delete(@PathVariable Long orderId) {
 
@@ -82,8 +86,8 @@ public class OrderControllerImpl implements OrderController {
     }
 
     @GetMapping("/{orderId}/invoice/download")
-    public ResponseEntity<byte[]> downloadInvoice(@PathVariable Long orderId) {
-        byte[] pdfBytes = orderService.generateInvoice(orderId);
+    public ResponseEntity<byte[]> downloadInvoice(HttpServletRequest servletRequest, @PathVariable Long orderId) {
+        byte[] pdfBytes = orderService.generateInvoice(servletRequest, orderId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + orderId + ".pdf")
                 .contentType(MediaType.APPLICATION_PDF)

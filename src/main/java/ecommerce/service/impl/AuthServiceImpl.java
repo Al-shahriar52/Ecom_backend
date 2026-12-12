@@ -1,6 +1,7 @@
 package ecommerce.service.impl;
 
 import ecommerce.config.JwtService;
+import ecommerce.config.RateLimiter;
 import ecommerce.dto.*;
 import ecommerce.entity.Role;
 import ecommerce.entity.User;
@@ -19,6 +20,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,7 +28,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,6 +42,14 @@ public class AuthServiceImpl implements AuthService {
     private final EmailService emailService;
     private final SmsService smsService;
     private final ActivityService activityService;
+    private final RateLimiter rateLimiter;
+
+    @org.springframework.beans.factory.annotation.Value("${app.cookie-secure:true}")
+    private boolean cookieSecure;
+
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+    private static final long TEN_MIN = 10 * 60_000L;
+    private static final long FIFTEEN_MIN = 15 * 60_000L;
 
     @Override
     public RegistrationResponseDto register(RegistrationRequestDto requestDto) {
@@ -79,19 +89,14 @@ public class AuthServiceImpl implements AuthService {
                 throw new BadRequestException("Invalid email or phone number format");
         }
 
-        // 3. Generate and set OTP
+        // 3. Generate and set OTP (max 3 codes per contact per 10 minutes: stops SMS/email flooding)
+        limitOtpSend(requestDto.getEmailOrPhone());
         String otp = generateOtp();
         user.setOtp(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(5)); // OTP valid for 5 minutes
 
         userRepository.save(user);
         activityService.logActivity(user.getId(), "User registered and OTP sent");
-
-        // TODO: In production, integrate Email Sender or SMS Gateway here.
-        // For now, we print it to the console so you can test it!
-        System.out.println("=============================================");
-        System.out.println("MOCK SENDING OTP: " + otp + " TO: " + requestDto.getEmailOrPhone());
-        System.out.println("=============================================");
 
         String emailOrPhone = requestDto.getEmailOrPhone();
 
@@ -111,12 +116,24 @@ public class AuthServiceImpl implements AuthService {
         var user = userRepository.findByEmailOrPhoneAndStatusIsTrue(authenticationRequest.getEmailOrPhone(), authenticationRequest.getEmailOrPhone()).orElseThrow(()->
                 new BadRequestException("No account found. Please register first."));
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        authenticationRequest.getEmailOrPhone(),
-                        authenticationRequest.getPassword()
-                )
-        );
+        String failKey = "login-fail:" + normalize(authenticationRequest.getEmailOrPhone());
+        if (rateLimiter.count(failKey, FIFTEEN_MIN) >= 8) {
+            throw new BadRequestException("Too many failed attempts. Please wait 15 minutes or reset your password.");
+        }
+
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            authenticationRequest.getEmailOrPhone(),
+                            authenticationRequest.getPassword()
+                    )
+            );
+        } catch (AuthenticationException e) {
+            rateLimiter.record(failKey);
+            throw e;
+        }
+        rateLimiter.clear(failKey);
         String userRole = authentication.getAuthorities().iterator().next().getAuthority();
         String name = authentication.getName();
 
@@ -127,7 +144,7 @@ public class AuthServiceImpl implements AuthService {
         // Access Token: Short lived (e.g., 15 mins), available to all paths ("/")
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", jwtToken)
                 .httpOnly(true)
-                .secure(false) // Set to TRUE in production (HTTPS)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(60 * 60) // 60 minutes
                 .sameSite("Strict")
@@ -136,7 +153,7 @@ public class AuthServiceImpl implements AuthService {
         // Refresh Token: Long lived (e.g., 7 days), specific path only
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(false) // Set to TRUE in production
+                .secure(cookieSecure)
                 .path("/api/v1/user/refreshAccessToken") // Only sent to refresh endpoint
                 .maxAge(28 * 24 * 60 * 60) // 28 days
                 .sameSite("Strict")
@@ -186,7 +203,7 @@ public class AuthServiceImpl implements AuthService {
                 // --- 3. SET NEW ACCESS TOKEN COOKIE ---
                 ResponseCookie newAccessCookie = ResponseCookie.from("accessToken", newAccessToken)
                         .httpOnly(true)
-                        .secure(false) // Set to true in production
+                        .secure(cookieSecure)
                         .path("/")
                         .maxAge(60 * 60) // 60 minutes
                         .sameSite("Strict")
@@ -209,9 +226,29 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private String generateOtp() {
-        Random random = new Random();
-        int otp = 100000 + random.nextInt(900000); // Generates a number between 100000 and 999999
-        return String.valueOf(otp);
+        // SecureRandom: a normal Random can be predicted from earlier codes.
+        return String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
+    }
+
+    private static String normalize(String v) {
+        return v == null ? "" : v.trim().toLowerCase();
+    }
+
+    /** At most 3 OTP messages per contact per 10 minutes. */
+    private void limitOtpSend(String contact) {
+        if (!rateLimiter.tryAcquire("otp-send:" + normalize(contact), 3, TEN_MIN)) {
+            throw new BadRequestException("Too many codes requested. Please wait 10 minutes and try again.");
+        }
+    }
+
+    /** At most 5 code guesses per contact per 10 minutes; after that the current code is thrown away. */
+    private void guardOtpAttempts(User user, String contact) {
+        if (!rateLimiter.tryAcquire("otp-verify:" + normalize(contact), 5, TEN_MIN)) {
+            user.setOtp(null);
+            user.setOtpExpiry(null);
+            userRepository.save(user);
+            throw new BadRequestException("Too many wrong attempts. Please request a new code in a few minutes.");
+        }
     }
 
     public String verifyRegistrationOtp(VerifyOtpRequest request) {
@@ -223,6 +260,8 @@ public class AuthServiceImpl implements AuthService {
         if (user.getStatus()) {
             throw new BadRequestException("Account is already verified. Please login.");
         }
+
+        guardOtpAttempts(user, request.getEmailOrPhone());
 
         // 3. Check OTP match
         if (user.getOtp() == null || !user.getOtp().equals(request.getOtp())) {
@@ -251,6 +290,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Account not found with this email or phone.");
         }
 
+        limitOtpSend(emailOrPhone);
         User user = userOptional.get();
         // Generate a new 6-digit OTP (assuming you have a generateOtp() helper method)
         String generatedOtp = generateOtp();
@@ -276,6 +316,8 @@ public class AuthServiceImpl implements AuthService {
     public String resetPassword(String emailOrPhone, String otp, String newPassword) {
         User user = userRepository.findByEmailOrPhone(emailOrPhone, emailOrPhone)
                 .orElseThrow(() -> new BadRequestException("Account not found."));
+
+        guardOtpAttempts(user, emailOrPhone);
 
         // Verify OTP
         if (user.getOtp() == null || !user.getOtp().equals(otp) || user.getOtpExpiry() == null || user.getOtpExpiry().isBefore(LocalDateTime.now())) {
@@ -324,7 +366,7 @@ public class AuthServiceImpl implements AuthService {
         // 6. Create HttpOnly Cookies
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", jwtToken)
                 .httpOnly(true)
-                .secure(true) // Keeps it secure on https://api.beautyhaat.com
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(60 * 60) //60 minutes
                 .sameSite("Strict")
@@ -332,7 +374,7 @@ public class AuthServiceImpl implements AuthService {
 
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .path("/api/v1/user/refreshAccessToken")
                 .maxAge(28 * 24 * 60 * 60) //28 days
                 .sameSite("Strict")

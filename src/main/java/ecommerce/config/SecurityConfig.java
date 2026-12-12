@@ -29,6 +29,9 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final AuthenticationProvider authenticationProvider;
 
+    @org.springframework.beans.factory.annotation.Value("${app.cors.allowed-origins:https://beautyhaat.com}")
+    private String allowedOrigins;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
@@ -41,10 +44,7 @@ public class SecurityConfig {
                                 "/api/v1/location/**",
                                 "/api/v1/home/**",
                                 "/api/v1/user/refreshAccessToken",
-                                "/api/v1/webhooks/**",
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html").permitAll()
+                                "/api/v1/webhooks/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/product/categories",
                                 "/api/v1/product/search",
@@ -74,7 +74,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         // IMPORTANT: Set this to the origin of your frontend application
-        configuration.setAllowedOrigins(List.of("http://localhost:3000", "http://localhost:5173", "https://beautyhaat.com")); // Add your frontend's URL
+        configuration.setAllowedOrigins(java.util.Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Auth-Token"));
         configuration.setAllowCredentials(true);

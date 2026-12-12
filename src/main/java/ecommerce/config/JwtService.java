@@ -9,7 +9,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
@@ -28,17 +29,49 @@ public class JwtService {
     @Value("${jwt.refresh-token.expiration.ms}")
     private long refreshTokenExpiration;
 
-    private PrivateKey privateKey;
-    private PublicKey publicKey;
+    private final PrivateKey privateKey;
+    private final PublicKey publicKey;
 
-    public JwtService() {
+    /**
+     * The RSA keys are NOT stored in the repository. Provide them through the environment:
+     *   JWT_PRIVATE_KEY  = PKCS#8 PEM text (or JWT_PRIVATE_KEY_PATH = path to the .pem file)
+     *   JWT_PUBLIC_KEY   = X.509 PEM text  (or JWT_PUBLIC_KEY_PATH  = path to the .pem file)
+     * Line breaks in an environment variable may be written as \n.
+     */
+    public JwtService(@Value("${jwt.private-key:}") String privateKeyPem,
+                      @Value("${jwt.public-key:}") String publicKeyPem,
+                      @Value("${jwt.private-key-path:}") String privateKeyPath,
+                      @Value("${jwt.public-key-path:}") String publicKeyPath) {
         try {
-            this.privateKey = getPrivateKey();
-            this.publicKey = getPublicKey();
+            String priv = resolve(privateKeyPem, privateKeyPath, "JWT_PRIVATE_KEY");
+            String pub = resolve(publicKeyPem, publicKeyPath, "JWT_PUBLIC_KEY");
+            this.privateKey = KeyFactory.getInstance("RSA")
+                    .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(strip(priv))));
+            this.publicKey = KeyFactory.getInstance("RSA")
+                    .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(strip(pub))));
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
-            // Handle exceptions appropriately in a real application
-            throw new RuntimeException("Could not initialize keys for JwtService", e);
+            throw new IllegalStateException("JWT keys are present but could not be parsed. "
+                    + "Private key must be PKCS#8 (BEGIN PRIVATE KEY), public key X.509 (BEGIN PUBLIC KEY).", e);
         }
+    }
+
+    private static String resolve(String inline, String path, String envName) throws IOException {
+        if (inline != null && !inline.isBlank()) {
+            return inline.replace("\\n", "\n");
+        }
+        if (path != null && !path.isBlank()) {
+            return Files.readString(Path.of(path.trim()), StandardCharsets.UTF_8);
+        }
+        throw new IllegalStateException("Missing " + envName + " (or " + envName + "_PATH). "
+                + "Generate a new RSA key pair and set it in the server environment; see SECURITY-NOTES.md.");
+    }
+
+    private static String strip(String pem) {
+        return pem.replaceAll("-----BEGIN [A-Z ]+-----", "")
+                .replaceAll("-----END [A-Z ]+-----", "")
+                .replaceAll("\\s+", "");
     }
 
     public String extractUsername(String token) {
@@ -97,33 +130,5 @@ public class JwtService {
                 .build()
                 .parseClaimsJws(token)
                 .getBody();
-    }
-
-    // --- Helper methods to load keys ---
-
-    private String loadKeyFromFile(String filename) throws IOException {
-        try (InputStream is = getClass().getClassLoader().getResourceAsStream(filename)) {
-            if (is == null) throw new IOException("File not found in resources: " + filename);
-            String key = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            return key.replace("-----BEGIN PRIVATE KEY-----", "")
-                    .replace("-----END PRIVATE KEY-----", "")
-                    .replace("-----BEGIN PUBLIC KEY-----", "")
-                    .replace("-----END PUBLIC KEY-----", "")
-                    .replaceAll("\\s+", "");
-        }
-    }
-
-    private PrivateKey getPrivateKey() throws Exception {
-        byte[] keyBytes = Base64.getDecoder().decode(loadKeyFromFile("private.pem"));
-        PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(keyBytes);
-        KeyFactory kf = KeyFactory.getInstance("RSA");
-        return kf.generatePrivate(spec);
-    }
-
-    private PublicKey getPublicKey() throws Exception {
-        byte[] keyBytes = Base64.getDecoder().decode(loadKeyFromFile("public.pem"));
-        X509EncodedKeySpec spec = new X509EncodedKeySpec(keyBytes);
-        KeyFactory kf = KeyFactory.getInstance("RSA");
-        return kf.generatePublic(spec);
     }
 }

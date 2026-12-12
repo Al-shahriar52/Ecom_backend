@@ -116,8 +116,10 @@ public class GlobalExceptionHandler {
     // 500 - Internal Server Error (catch-all)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<GenericResponseDto<Object>> handleGeneralException(Exception ex) {
+        // Full detail goes to the server log only; the client never sees SQL, class names or paths.
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unhandled exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
-                GenericResponseDto.error("Internal Server Error", ex.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value())
+                GenericResponseDto.error("Internal Server Error", "Something went wrong. Please try again.", HttpStatus.INTERNAL_SERVER_ERROR.value())
         );
     }
 
