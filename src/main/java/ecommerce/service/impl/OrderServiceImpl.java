@@ -392,14 +392,26 @@ public class OrderServiceImpl implements OrderService {
         return response;
     }
 
-    public byte[] generateInvoice(Long orderId) {
+    @Override
+    public byte[] generateInvoice(HttpServletRequest servletRequest, Long orderId) {
+        User user = tokenUtil.extractUserInfo(servletRequest);
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new BadRequestException("Order not found."));
 
-        // Fetch associated invoice
+        // Same rule as viewing the order: owner, the guest that placed it, or an admin.
+        // The message is identical to "not found" so order numbers cannot be probed.
+        if (!canAccess(order, user)) {
+            throw new BadRequestException("Order not found.");
+        }
+
         Invoice invoice = order.getInvoice();
-
         return emailService.generatePdfInvoice(order, invoice);
+    }
+
+    private boolean canAccess(Order order, User user) {
+        return Objects.equals(order.getUser() == null ? null : order.getUser().getId(), user.getId())
+                || Objects.equals(order.getGuestUserId(), user.getId())
+                || user.getRoles().stream().anyMatch(role -> role.equals(Role.ADMIN));
     }
 
     public Order mapToEntity(OrderDto orderDto) {

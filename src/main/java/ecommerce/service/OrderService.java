@@ -15,5 +15,5 @@ public interface OrderService {
     OrderConfirmationResponse getOrderById(HttpServletRequest servletRequest, Long id);
 
     OrderResponse myOrders(HttpServletRequest servletRequest, int pageNo, int pageSize);
-    byte[] generateInvoice(Long orderId);
+    byte[] generateInvoice(HttpServletRequest servletRequest, Long orderId);
 }

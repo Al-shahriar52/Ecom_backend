@@ -70,7 +70,7 @@ public class SmsService {
             HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(map, headers);
 
             String response = restTemplate.postForObject(apiUrl, request, String.class);
-            System.out.println("BDBulkSMS Response for " + toPhoneNumber + ": " + response);
+            // provider response intentionally not logged: it can contain the message text (OTP)
 
         } catch (Exception e) {
             System.err.println("Failed to send SMS to " + toPhoneNumber + ": " + e.getMessage());

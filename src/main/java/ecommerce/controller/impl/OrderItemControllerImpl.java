@@ -1,5 +1,6 @@
 package ecommerce.controller.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import ecommerce.controller.OrderItemController;
 import ecommerce.dto.OrderItemDto;
 import ecommerce.service.OrderItemService;
@@ -19,6 +20,7 @@ public class OrderItemControllerImpl implements OrderItemController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 4)")
     @PostMapping("/product/{productId}/add")
     public ResponseEntity<?> add(@Valid @RequestBody OrderItemDto orderItemDto,
                                  @PathVariable Long productId) {
@@ -28,6 +30,7 @@ public class OrderItemControllerImpl implements OrderItemController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 4)")
     @DeleteMapping("/delete/{itemId}")
     public ResponseEntity<?> delete(@PathVariable Long itemId) {
 

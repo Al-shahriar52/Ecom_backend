@@ -113,11 +113,46 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // 405 - wrong HTTP method (bots probing endpoints); not a server error
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleMethodNotAllowed(org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(
+                GenericResponseDto.error("Method Not Allowed", "This request method is not supported.", HttpStatus.METHOD_NOT_ALLOWED.value())
+        );
+    }
+
+    // 401 - wrong email/phone or password (was falling into the 500 catch-all)
+    @ExceptionHandler(org.springframework.security.authentication.BadCredentialsException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleBadCredentials(org.springframework.security.authentication.BadCredentialsException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                GenericResponseDto.error("Unauthorized", "Invalid email/phone or password.", HttpStatus.UNAUTHORIZED.value())
+        );
+    }
+
+    // 403 - account locked / expired (other login failures)
+    @ExceptionHandler({org.springframework.security.authentication.LockedException.class,
+            org.springframework.security.authentication.AccountExpiredException.class})
+    public ResponseEntity<GenericResponseDto<Object>> handleAccountState(org.springframework.security.core.AuthenticationException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                GenericResponseDto.error("Forbidden", "This account cannot sign in right now.", HttpStatus.FORBIDDEN.value())
+        );
+    }
+
+    // 401 - bad / expired / old-key token reaching any handler
+    @ExceptionHandler(io.jsonwebtoken.JwtException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleJwt(io.jsonwebtoken.JwtException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                GenericResponseDto.error("Unauthorized", "Session expired. Please log in again.", HttpStatus.UNAUTHORIZED.value())
+        );
+    }
+
     // 500 - Internal Server Error (catch-all)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<GenericResponseDto<Object>> handleGeneralException(Exception ex) {
+        // Full detail goes to the server log only; the client never sees SQL, class names or paths.
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Unhandled exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
-                GenericResponseDto.error("Internal Server Error", ex.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value())
+                GenericResponseDto.error("Internal Server Error", "Something went wrong. Please try again.", HttpStatus.INTERNAL_SERVER_ERROR.value())
         );
     }
 

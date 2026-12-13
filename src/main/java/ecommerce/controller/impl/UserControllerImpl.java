@@ -1,5 +1,6 @@
 package ecommerce.controller.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import ecommerce.config.JwtService;
 import ecommerce.controller.UserController;
 import ecommerce.dto.GenericResponseDto;
@@ -29,12 +30,16 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class UserControllerImpl implements UserController {
 
+    @org.springframework.beans.factory.annotation.Value("${app.cookie-secure:true}")
+    private boolean cookieSecure;
+
     private final UserService userService;
     private final JwtService jwtService;
     private final TokenBlacklistService tokenBlacklistService;
     private final AuthService authService;
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 2)")
     @PostMapping("/add")
     public ResponseEntity<?> add(@Valid @RequestBody UserDto userDto) {
 
@@ -50,6 +55,7 @@ public class UserControllerImpl implements UserController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 1)")
     @GetMapping("/get/all")
     public ResponseEntity<?> getAll(@RequestParam(defaultValue = "0") int pageNo,
                                     @RequestParam(defaultValue = "10") int pageSize,
@@ -81,6 +87,7 @@ public class UserControllerImpl implements UserController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 1)")
     @GetMapping("/search")
     public ResponseEntity<?> search(@RequestParam(defaultValue = "0") int pageNo,
                                     @RequestParam(defaultValue = "10") int pageSize,
@@ -112,10 +119,10 @@ public class UserControllerImpl implements UserController {
         }
 
         ResponseCookie cleanAccess = ResponseCookie.from("accessToken", "")
-                .httpOnly(true).secure(false).path("/").maxAge(0).build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(0).build();
 
         ResponseCookie cleanRefresh = ResponseCookie.from("refreshToken", "")
-                .httpOnly(true).secure(false).path("/api/v1/user/refreshAccessToken").maxAge(0).build();
+                .httpOnly(true).secure(cookieSecure).path("/api/v1/user/refreshAccessToken").maxAge(0).build();
 
         // Add "Set-Cookie" headers to the response
         servletResponse.addHeader(HttpHeaders.SET_COOKIE, cleanAccess.toString());

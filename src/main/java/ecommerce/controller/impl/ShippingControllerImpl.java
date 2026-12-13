@@ -1,5 +1,6 @@
 package ecommerce.controller.impl;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import ecommerce.controller.ShippingController;
 import ecommerce.dto.ShippingDto;
 import ecommerce.service.ShippingService;
@@ -19,6 +20,7 @@ public class ShippingControllerImpl implements ShippingController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 7)")
     @PostMapping("/add")
     public ResponseEntity<?> add(@Valid @RequestBody ShippingDto shippingDto) {
 
@@ -27,6 +29,7 @@ public class ShippingControllerImpl implements ShippingController {
     }
 
     @Override
+    @PreAuthorize("@perm.has(authentication, 7)")
     @PutMapping("/update/{shippingId}")
     public ResponseEntity<?> update(@Valid @RequestBody ShippingDto shippingDto,
                                     @PathVariable Long shippingId) {

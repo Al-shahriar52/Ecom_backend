@@ -3,6 +3,7 @@ package ecommerce.utils;
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import ecommerce.entity.Product;
+import ecommerce.exceptionHandling.BadRequestException;
 import ecommerce.entity.ProductImage;
 import lombok.RequiredArgsConstructor;
 import net.coobird.thumbnailator.Thumbnails;
@@ -37,7 +38,28 @@ public class ImageUtil {
         return baos.toByteArray();
     }
 
+    /**
+     * Accept only real images (and PDFs when allowed). The declared content type is not trusted:
+     * the first bytes of the file must match a known format.
+     */
+    private static void assertAllowed(MultipartFile file, boolean allowPdf) throws IOException {
+        if (file == null || file.isEmpty()) throw new BadRequestException("The file is empty.");
+        byte[] b = file.getBytes();
+        boolean jpeg = b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+        boolean png = b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+        boolean gif = b.length > 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8';
+        boolean webp = b.length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P';
+        boolean pdf = b.length > 5 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F';
+        if (!(jpeg || png || gif || webp || (allowPdf && pdf))) {
+            throw new BadRequestException(allowPdf
+                    ? "Only JPG, PNG, WEBP, GIF or PDF files are allowed."
+                    : "Only JPG, PNG, WEBP or GIF images are allowed.");
+        }
+    }
+
     public String uploadFile(MultipartFile file) throws IOException {
+        assertAllowed(file, false);
         // Compress image before uploading
         byte[] compressedImageBytes = compressImage(file.getBytes());
 
@@ -55,6 +77,7 @@ public class ImageUtil {
      * Used for receipts, which can be PDFs as well as photos.
      */
     public String uploadRawFile(MultipartFile file) throws IOException {
+        assertAllowed(file, true);
         Map<String, Object> uploadResult = cloudinary.uploader().upload(file.getBytes(),
                 ObjectUtils.asMap("resource_type", "auto"));
         return uploadResult.get("secure_url").toString();
