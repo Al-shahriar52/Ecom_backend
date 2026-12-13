@@ -113,6 +113,30 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // 405 - wrong HTTP method (bots probing endpoints); not a server error
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleMethodNotAllowed(org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(
+                GenericResponseDto.error("Method Not Allowed", "This request method is not supported.", HttpStatus.METHOD_NOT_ALLOWED.value())
+        );
+    }
+
+    // 404 - unknown path
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                GenericResponseDto.error("Not Found", "Not found.", HttpStatus.NOT_FOUND.value())
+        );
+    }
+
+    // 401 - bad / expired / old-key token reaching any handler
+    @ExceptionHandler(io.jsonwebtoken.JwtException.class)
+    public ResponseEntity<GenericResponseDto<Object>> handleJwt(io.jsonwebtoken.JwtException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                GenericResponseDto.error("Unauthorized", "Session expired. Please log in again.", HttpStatus.UNAUTHORIZED.value())
+        );
+    }
+
     // 500 - Internal Server Error (catch-all)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<GenericResponseDto<Object>> handleGeneralException(Exception ex) {

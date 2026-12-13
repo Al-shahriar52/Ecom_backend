@@ -190,7 +190,13 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // --- 2. EXISTING LOGIC (Validate & Generate) ---
-        final String username = jwtService.extractUsername(refreshToken);
+        final String username;
+        try {
+            username = jwtService.extractUsername(refreshToken);
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
+            // old/forged/expired token (for example signed with the previous key): ask the client to log in again
+            throw new UnauthorizedException("Session expired. Please log in again.");
+        }
 
         if (username != null) {
             var userDetails = this.userRepository.findByEmailOrPhone(username, username)
