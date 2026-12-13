@@ -121,14 +121,6 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // 404 - unknown path
-    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
-    public ResponseEntity<GenericResponseDto<Object>> handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                GenericResponseDto.error("Not Found", "Not found.", HttpStatus.NOT_FOUND.value())
-        );
-    }
-
     // 401 - bad / expired / old-key token reaching any handler
     @ExceptionHandler(io.jsonwebtoken.JwtException.class)
     public ResponseEntity<GenericResponseDto<Object>> handleJwt(io.jsonwebtoken.JwtException ex) {
