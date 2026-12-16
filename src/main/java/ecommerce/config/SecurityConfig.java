@@ -44,7 +44,12 @@ public class SecurityConfig {
                                 "/api/v1/location/**",
                                 "/api/v1/home/**",
                                 "/api/v1/user/refreshAccessToken",
-                                "/api/v1/webhooks/**").permitAll()
+                                "/api/v1/webhooks/**",
+                                // Spring forwards every error (404 unknown URL, failures) to /error. While /error
+                                // required a login, anonymous visitors, Googlebot and the SEO worker saw an empty
+                                // "403 Forbidden" instead of the real 404/500. Boot only exposes the status here
+                                // (no message or stack trace), so it is safe to leave public.
+                                "/error").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/product/categories",
                                 "/api/v1/product/search",
