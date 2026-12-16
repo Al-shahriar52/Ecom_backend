@@ -165,13 +165,14 @@ public class ProductServiceImpl implements ProductService {
                                   Long subCategoryId,
                                   Double minPrice,
                                   Double maxPrice,
-                                  String stock) {
+                                  String stock,
+                                  boolean includeDrafts) {
         Sort sort = direction.equalsIgnoreCase(Sort.Direction.DESC.name())
                 ? Sort.by(sortBy).descending()
                 : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(pageNo, pageSize, sort);
         Page<ProductSearchResponseDto> products = productRepository.search(pageable, query, categoryId, brandId, subCategoryId, minPrice, maxPrice,
-                stock == null || stock.isBlank() ? null : stock.trim().toUpperCase());
+                stock == null || stock.isBlank() ? null : stock.trim().toUpperCase(), includeDrafts);
         return getProductResult(products);
     }
 
@@ -241,8 +242,15 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDetailDto getProductDetailById(Long productId) {
+        return getProductDetailById(productId, false);
+    }
 
-        ProductDetailDto productDetail = productRepository.getProductDetailById(productId);
+    @Override
+    public ProductDetailDto getProductDetailById(Long productId, boolean includeDrafts) {
+
+        ProductDetailDto productDetail = includeDrafts
+                ? productRepository.getProductDetailByIdIncludingDrafts(productId)
+                : productRepository.getProductDetailById(productId);
 
         if (productDetail != null) {
 
@@ -269,8 +277,15 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDetailDto getProductDetailBySlug(String slug) {
+        return getProductDetailBySlug(slug, false);
+    }
 
-        ProductDetailDto productDetail = productRepository.getProductDetailBySlug(slug);
+    @Override
+    public ProductDetailDto getProductDetailBySlug(String slug, boolean includeDrafts) {
+
+        ProductDetailDto productDetail = includeDrafts
+                ? productRepository.getProductDetailBySlugIncludingDrafts(slug)
+                : productRepository.getProductDetailBySlug(slug);
 
         if (productDetail != null) {
 

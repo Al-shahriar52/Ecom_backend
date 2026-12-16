@@ -30,7 +30,8 @@ public interface ProductService {
                            String sortBy, String direction,
                            String query, Long category,
                            Long brandId, Long subCategoryId,
-                           Double minPrice, Double maxPrice, String stock);
+                           Double minPrice, Double maxPrice, String stock,
+                           boolean includeDrafts);
 
     List<Category> categoryList();
 
@@ -46,7 +47,13 @@ public interface ProductService {
 
     ProductDetailDto getProductDetailById(Long productId);
 
+    /** @param includeDrafts true for staff: DRAFT (not yet published) products are found too */
+    ProductDetailDto getProductDetailById(Long productId, boolean includeDrafts);
+
     ProductDetailDto getProductDetailBySlug(String slug);
+
+    /** @param includeDrafts true for staff: DRAFT (not yet published) products are found too */
+    ProductDetailDto getProductDetailBySlug(String slug, boolean includeDrafts);
 
     List<ProductSearchResponseDto> findSimilarProducts(Long productId);
     List<ProductSearchResponseDto> findAlsoViewed(Long productId);

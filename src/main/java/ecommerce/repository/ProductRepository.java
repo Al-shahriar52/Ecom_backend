@@ -27,6 +27,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
             "WHERE p.name LIKE %:query% " +
+            "AND (:includeDrafts = true OR p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "AND (:categoryId IS NULL OR c.id = :categoryId) " +
             "AND (:brandId IS NULL OR b.id = :brandId) " +
             "AND (:subCategoryId IS NULL OR sc.id = :subCategoryId) " +
@@ -37,7 +38,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "  OR (:stock = 'IN' AND p.quantity >= 5)) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug")
-    Page<ProductSearchResponseDto> search(Pageable pageable, String query, Long categoryId, Long brandId, Long subCategoryId, Double minPrice, Double maxPrice, String stock);
+    Page<ProductSearchResponseDto> search(Pageable pageable, String query, Long categoryId, Long brandId, Long subCategoryId, Double minPrice, Double maxPrice, String stock, boolean includeDrafts);
 
     @Query("SELECT new ecommerce.entity.PriceRange(MIN(p.discountedPrice), MAX(p.discountedPrice)) " +
             "FROM Product p WHERE (:brandId IS NULL OR p.brand.id = :brandId)")
@@ -52,6 +53,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN Category c on c.id=p.category.id " +
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
+            "WHERE (p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug, p.createdAt " +
             " ORDER BY p.createdAt DESC " +
@@ -84,6 +86,32 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug")
     ProductDetailDto getProductDetailBySlug(String slug);
 
+    /** Same as getProductDetailById, but also finds DRAFT products. Only for staff (see ProductControllerImpl). */
+    @Query("SELECT new ecommerce.dto.details.ProductDetailDto(p.id, p.name, p.description, b.name, " +
+            "c.name, sc.name, t.name, p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug) " +
+            "FROM Product p " +
+            "LEFT JOIN Brand b on b.id=p.brand.id " +
+            "LEFT JOIN Category c on c.id=p.category.id " +
+            "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
+            "LEFT JOIN Tag t on t.id=p.tag.id " +
+            "WHERE p.id = :productId " +
+            "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, " +
+            "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug")
+    ProductDetailDto getProductDetailByIdIncludingDrafts(Long productId);
+
+    /** Same as getProductDetailBySlug, but also finds DRAFT products. Only for staff (see ProductControllerImpl). */
+    @Query("SELECT new ecommerce.dto.details.ProductDetailDto(p.id, p.name, p.description, b.name, " +
+            "c.name, sc.name, t.name, p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug) " +
+            "FROM Product p " +
+            "LEFT JOIN Brand b on b.id=p.brand.id " +
+            "LEFT JOIN Category c on c.id=p.category.id " +
+            "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
+            "LEFT JOIN Tag t on t.id=p.tag.id " +
+            "WHERE p.slug = :slug " +
+            "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, " +
+            "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug")
+    ProductDetailDto getProductDetailBySlugIncludingDrafts(String slug);
+
     @Query("SELECT new ecommerce.dto.ProductSearchResponseDto(p.id, p.name, p.description, b.name, c.name, sc.name, " +
             "t.name, p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, MIN(pi.imageUrl), p.slug, MIN(v.size)) " +
             "FROM Product p " +
@@ -93,7 +121,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
             "LEFT JOIN Variation v on v.product.id = p.id " +
-            "WHERE p.category.id = :categoryId AND p.id <> :excludeProductId " +
+            "WHERE p.category.id = :categoryId AND p.id <> :excludeProductId AND (p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug, v.size " +
             "ORDER BY p.createdAt DESC LIMIT 8")
@@ -108,7 +136,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN Category c on c.id=p.category.id " +
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
-            "WHERE p.brand.id = :brandId AND p.id <> :excludeProductId " +
+            "WHERE p.brand.id = :brandId AND p.id <> :excludeProductId AND (p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug " +
             "ORDER BY p.rating DESC, p.createdAt DESC LIMIT 8")
@@ -123,7 +151,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN Category c on c.id=p.category.id " +
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
-            "WHERE p.category.id IN :categoryIds AND p.id NOT IN :excludeProductIds " +
+            "WHERE p.category.id IN :categoryIds AND p.id NOT IN :excludeProductIds AND (p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug " +
             "ORDER BY p.rating DESC, p.numReviews DESC LIMIT 8")
@@ -138,7 +166,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             "LEFT JOIN Category c on c.id=p.category.id " +
             "LEFT JOIN SubCategory sc on sc.id=p.subCategory.id " +
             "LEFT JOIN Tag t on t.id=p.tag.id " +
-            "WHERE p.id NOT IN :excludeProductIds " +
+            "WHERE p.id NOT IN :excludeProductIds AND (p.status IS NULL OR p.status <> ecommerce.entity.ProductStatus.DRAFT) " +
             "GROUP BY p.id, p.name, p.description, b.name, c.name, sc.name, t.name, " +
             "p.originalPrice, p.discountedPrice, p.quantity, p.sku, p.rating, p.numReviews, p.slug " +
             "ORDER BY p.rating DESC, p.numReviews DESC LIMIT 8")
