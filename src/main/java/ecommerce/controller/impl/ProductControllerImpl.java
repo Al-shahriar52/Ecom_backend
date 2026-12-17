@@ -1,6 +1,7 @@
 package ecommerce.controller.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import ecommerce.config.PermissionChecker;
 import ecommerce.controller.ProductController;
 import ecommerce.dto.*;
 import ecommerce.dto.details.ProductDetailDto;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -32,6 +34,15 @@ public class ProductControllerImpl implements ProductController {
 
     private final ProductService productService;
     private final FilterService filterService;
+    private final PermissionChecker perm;
+
+    /**
+     * Products that are still DRAFT (for example just sent by the scraper) are hidden from customers. Staff who may
+     * manage products (permission 11, the same one "Add product" needs) can still open them in the admin panel.
+     */
+    private boolean canSeeDrafts() {
+        return perm.has(SecurityContextHolder.getContext().getAuthentication(), 11);
+    }
 
     @Override
     @PostMapping(value = "/add", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
@@ -88,7 +99,7 @@ public class ProductControllerImpl implements ProductController {
                                     @RequestParam(required = false) Double maxPrice,
                                     @RequestParam(required = false) String stock) {   // IN | LIMITED | OUT (admin product list)
 
-        ProductResponse productSearch = productService.search(pageNo, pageSize, sortBy, sortDir, query, categoryId, brandId, subCategoryId, minPrice, maxPrice, stock);
+        ProductResponse productSearch = productService.search(pageNo, pageSize, sortBy, sortDir, query, categoryId, brandId, subCategoryId, minPrice, maxPrice, stock, canSeeDrafts());
         return new ResponseEntity<>(GenericResponseDto.success("Fetch search result successfully", productSearch, HttpStatus.OK.value()), HttpStatus.OK);
     }
 
@@ -145,14 +156,14 @@ public class ProductControllerImpl implements ProductController {
     @GetMapping("/detail/{productId}")
     @Override
     public ResponseEntity<?> getProductDetailById(@PathVariable Long productId) {
-        ProductDetailDto productDetail = productService.getProductDetailById(productId);
+        ProductDetailDto productDetail = productService.getProductDetailById(productId, canSeeDrafts());
         return new ResponseEntity<>(GenericResponseDto.success("Fetch product detail successfully", productDetail, HttpStatus.OK.value()), HttpStatus.OK);
     }
 
     @GetMapping("/detail/slug/{slug}")
     @Override
     public ResponseEntity<?> getProductDetailBySlug(@PathVariable String slug) {
-        ProductDetailDto productDetail = productService.getProductDetailBySlug(slug);
+        ProductDetailDto productDetail = productService.getProductDetailBySlug(slug, canSeeDrafts());
         return new ResponseEntity<>(GenericResponseDto.success("Fetch product detail successfully", productDetail, HttpStatus.OK.value()), HttpStatus.OK);
     }
 

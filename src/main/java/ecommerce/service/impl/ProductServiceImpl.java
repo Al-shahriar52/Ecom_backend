@@ -117,13 +117,12 @@ public class ProductServiceImpl implements ProductService {
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
 
-        if (Objects.nonNull(productDto.getRating())) {
-            product.setNumReviews(1L);
-            product.setRating(productDto.getRating());
-        } else {
-            product.setNumReviews(0L);
-            product.setRating(0.0);
-        }
+        // Ratings and review counts come ONLY from real customer reviews (see ReviewServiceImpl).
+        // This used to copy a "rating" typed into the admin form and set numReviews = 1 (even for a rating
+        // of 0), so new products showed "0 stars | 1 review" and the structured data sent to Google could
+        // contain a rating nobody had really given.
+        product.setNumReviews(0L);
+        product.setRating(0.0);
 
         product.setCategory(category);
         product.setSubCategory(subCategory);
@@ -165,13 +164,14 @@ public class ProductServiceImpl implements ProductService {
                                   Long subCategoryId,
                                   Double minPrice,
                                   Double maxPrice,
-                                  String stock) {
+                                  String stock,
+                                  boolean includeDrafts) {
         Sort sort = direction.equalsIgnoreCase(Sort.Direction.DESC.name())
                 ? Sort.by(sortBy).descending()
                 : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(pageNo, pageSize, sort);
         Page<ProductSearchResponseDto> products = productRepository.search(pageable, query, categoryId, brandId, subCategoryId, minPrice, maxPrice,
-                stock == null || stock.isBlank() ? null : stock.trim().toUpperCase());
+                stock == null || stock.isBlank() ? null : stock.trim().toUpperCase(), includeDrafts);
         return getProductResult(products);
     }
 
@@ -241,8 +241,15 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDetailDto getProductDetailById(Long productId) {
+        return getProductDetailById(productId, false);
+    }
 
-        ProductDetailDto productDetail = productRepository.getProductDetailById(productId);
+    @Override
+    public ProductDetailDto getProductDetailById(Long productId, boolean includeDrafts) {
+
+        ProductDetailDto productDetail = includeDrafts
+                ? productRepository.getProductDetailByIdIncludingDrafts(productId)
+                : productRepository.getProductDetailById(productId);
 
         if (productDetail != null) {
 
@@ -269,8 +276,15 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDetailDto getProductDetailBySlug(String slug) {
+        return getProductDetailBySlug(slug, false);
+    }
 
-        ProductDetailDto productDetail = productRepository.getProductDetailBySlug(slug);
+    @Override
+    public ProductDetailDto getProductDetailBySlug(String slug, boolean includeDrafts) {
+
+        ProductDetailDto productDetail = includeDrafts
+                ? productRepository.getProductDetailBySlugIncludingDrafts(slug)
+                : productRepository.getProductDetailBySlug(slug);
 
         if (productDetail != null) {
 
@@ -412,13 +426,8 @@ public class ProductServiceImpl implements ProductService {
         product.setStatus(productDto.getStatus());
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
-        if (Objects.nonNull(productDto.getRating())) {
-            product.setNumReviews(1L);
-            product.setRating(productDto.getRating());
-        } else {
-            product.setNumReviews(0L);
-            product.setRating(0.0);
-        }
+        // rating / numReviews are NOT edited here: they belong to the real customer reviews.
+        // (Editing a product used to reset numReviews to 1 and overwrite the rating.)
         product.setCategory(category);
         product.setSubCategory(subCategory);
         tag.ifPresent(product::setTag);
