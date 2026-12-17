@@ -117,13 +117,12 @@ public class ProductServiceImpl implements ProductService {
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
 
-        if (Objects.nonNull(productDto.getRating())) {
-            product.setNumReviews(1L);
-            product.setRating(productDto.getRating());
-        } else {
-            product.setNumReviews(0L);
-            product.setRating(0.0);
-        }
+        // Ratings and review counts come ONLY from real customer reviews (see ReviewServiceImpl).
+        // This used to copy a "rating" typed into the admin form and set numReviews = 1 (even for a rating
+        // of 0), so new products showed "0 stars | 1 review" and the structured data sent to Google could
+        // contain a rating nobody had really given.
+        product.setNumReviews(0L);
+        product.setRating(0.0);
 
         product.setCategory(category);
         product.setSubCategory(subCategory);
@@ -427,13 +426,8 @@ public class ProductServiceImpl implements ProductService {
         product.setStatus(productDto.getStatus());
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
-        if (Objects.nonNull(productDto.getRating())) {
-            product.setNumReviews(1L);
-            product.setRating(productDto.getRating());
-        } else {
-            product.setNumReviews(0L);
-            product.setRating(0.0);
-        }
+        // rating / numReviews are NOT edited here: they belong to the real customer reviews.
+        // (Editing a product used to reset numReviews to 1 and overwrite the rating.)
         product.setCategory(category);
         product.setSubCategory(subCategory);
         tag.ifPresent(product::setTag);
