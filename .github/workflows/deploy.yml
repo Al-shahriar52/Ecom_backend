@@ -1,0 +1,41 @@
+name: Deploy Ecom Backend
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Build JAR with Gradle
+        run: ./gradlew clean bootJar -x test
+
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.ORACLE_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.ORACLE_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Upload JAR to Oracle VM
+        run: |
+          scp build/libs/ecommerce-business-0.0.1-SNAPSHOT.jar ${{ secrets.ORACLE_USER }}@${{ secrets.ORACLE_HOST }}:/home/ubuntu/app.jar.new
+
+      - name: Swap JAR and restart springboot
+        run: |
+          ssh ${{ secrets.ORACLE_USER }}@${{ secrets.ORACLE_HOST }} "
+            mv /home/ubuntu/app.jar.new /home/ubuntu/app.jar &&
+            sudo systemctl restart springboot
+          
