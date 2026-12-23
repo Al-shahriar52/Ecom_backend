@@ -35,7 +35,4 @@ jobs:
 
       - name: Swap JAR and restart springboot
         run: |
-          ssh ${{ secrets.ORACLE_USER }}@${{ secrets.ORACLE_HOST }} "
-            mv /home/ubuntu/app.jar.new /home/ubuntu/app.jar &&
-            sudo systemctl restart springboot
-          
+          ssh ${{ secrets.ORACLE_USER }}@${{ secrets.ORACLE_HOST }} "mv /home/ubuntu/app.jar.new /home/ubuntu/app.jar && sudo systemctl restart springboot"
