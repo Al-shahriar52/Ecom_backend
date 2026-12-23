@@ -61,7 +61,15 @@ public class ImageUtil {
     public String uploadFile(MultipartFile file) throws IOException {
         assertAllowed(file, false);
         // Compress image before uploading
-        byte[] compressedImageBytes = compressImage(file.getBytes());
+        byte[] original = file.getBytes();
+        byte[] compressedImageBytes;
+        try {
+            compressedImageBytes = compressImage(original);
+        } catch (IOException | RuntimeException e) {
+            // Java cannot read WEBP (no ImageReader), so compression fails for it. The file was already
+            // checked by assertAllowed, and Cloudinary reads WEBP itself, so upload the original bytes.
+            compressedImageBytes = original;
+        }
 
         Map<String, Object> uploadResult = cloudinary.uploader().upload(compressedImageBytes,
                 ObjectUtils.asMap(
