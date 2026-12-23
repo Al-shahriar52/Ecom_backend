@@ -117,12 +117,10 @@ public class ProductServiceImpl implements ProductService {
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
 
-        // Ratings and review counts come ONLY from real customer reviews (see ReviewServiceImpl).
-        // This used to copy a "rating" typed into the admin form and set numReviews = 1 (even for a rating
-        // of 0), so new products showed "0 stars | 1 review" and the structured data sent to Google could
-        // contain a rating nobody had really given.
-        product.setNumReviews(0L);
-        product.setRating(0.0);
+        // rating / numReviews are NOT edited here: they belong to the real customer reviews
+        // (resetting them on every edit wiped the reviews' totals). Only fill them if they were never set.
+        if (product.getNumReviews() == null) product.setNumReviews(0L);
+        if (product.getRating() == null) product.setRating(0.0);
 
         product.setCategory(category);
         product.setSubCategory(subCategory);
@@ -426,8 +424,11 @@ public class ProductServiceImpl implements ProductService {
         product.setStatus(productDto.getStatus());
         product.setDiscountedPrice(productDto.getDiscountedPrice());
         product.setOriginalPrice(productDto.getOriginalPrice());
-        // rating / numReviews are NOT edited here: they belong to the real customer reviews.
-        // (Editing a product used to reset numReviews to 1 and overwrite the rating.)
+        // A new product has no reviews yet. Ratings and review counts come ONLY from real customer reviews
+        // (see ReviewServiceImpl), so the admin form / scraper values are ignored. Without these two lines the
+        // columns stayed NULL.
+        product.setNumReviews(0L);
+        product.setRating(0.0);
         product.setCategory(category);
         product.setSubCategory(subCategory);
         tag.ifPresent(product::setTag);
