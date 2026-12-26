@@ -4,6 +4,8 @@ import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import ecommerce.dto.*;
 import ecommerce.dto.details.ProductDetailDto;
+import ecommerce.utils.ReviewerName;
+import ecommerce.dto.details.ProductReviewDto;
 import ecommerce.dto.pageResponse.ProductResponse;
 import ecommerce.entity.*;
 import ecommerce.exceptionHandling.BadRequestException;
@@ -40,6 +42,7 @@ public class ProductServiceImpl implements ProductService {
     private final VariationRepository variationRepository;
     private final OrderItemRepository orderItemRepository;
     private final WishListRepository wishListRepository;
+    private final ReviewRepository reviewRepository;
     private final TokenUtil tokenUtil;
     private final ImageUtil imageUtil;
 
@@ -265,6 +268,7 @@ public class ProductServiceImpl implements ProductService {
                 return dto;
             }).collect(Collectors.toList());
             productDetail.setVariations(variationDtos);
+            productDetail.setReviews(latestReviews(productDetail.getProductId()));
 
             return productDetail;
         }else {
@@ -300,11 +304,23 @@ public class ProductServiceImpl implements ProductService {
                 return dto;
             }).collect(Collectors.toList());
             productDetail.setVariations(variationDtos);
+            productDetail.setReviews(latestReviews(productDetail.getProductId()));
 
             return productDetail;
         }else {
             throw new ResourceNotFound("Product", "slug", slug);
         }
+    }
+
+    private List<ProductReviewDto> latestReviews(Long productId) {
+        Pageable newestFive = PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "id"));
+        return reviewRepository.findAllReviewProductWise(newestFive, productId).getContent().stream()
+                .map(r -> new ProductReviewDto(
+                        ReviewerName.publicName(r.getUsername()),
+                        r.getRating(),
+                        r.getComment(),
+                        r.getCreatedAt() != null ? r.getCreatedAt().toLocalDate().toString() : null))
+                .toList();
     }
 
     @Override

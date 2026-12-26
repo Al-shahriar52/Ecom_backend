@@ -23,6 +23,7 @@ public class ProductDetailDto {
     private List<String> imageUrls;
     private List<VariationDto> variations;
     private String slug;
+    private List<ProductReviewDto> reviews; // newest approved reviews, used for Google structured data
 
     public ProductDetailDto(Long productId, String name, String description,
                             String brandName, String categoryName, String subCategoryNames, String tagName,
